@@ -17,7 +17,7 @@
 //! (lavaplayer, youtube/soundcloud sources) and the GUI screens are later
 //! slices and documented degradations: a Horizon native mod has no audio
 //! decode/streaming surface yet, and the screens wait on the GUI-layer hooks.
-#[path = "../runtime.rs"] pub mod runtime;
+pub mod runtime;
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
