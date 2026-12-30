@@ -1,0 +1,54 @@
+name: build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HORIZON_BUILD: 66610a21ef0f07dd79a9c333f58d96a10c3b4186
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install cargo-horizon-mod
+        run: |
+          git clone --depth 1 https://github.com/horizon-rust/horizon /tmp/horizon
+          cargo install --path /tmp/horizon/crates/cargo-horizon-mod --locked
+
+      - name: Repin to the current build
+        run: cargo horizon-mod update --horizon "$HORIZON_BUILD"
+
+      - name: Commit the repin
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          grep -qxF '.horizon/' .gitignore 2>/dev/null || echo '.horizon/' >> .gitignore
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Repin to Horizon 26.4.1 ($HORIZON_BUILD)"
+            git push origin HEAD:main
+          fi
+
+      - name: Check against the pinned SDK
+        run: cargo horizon-mod check
+
+      - name: Package the .hmod
+        run: cargo horizon-mod build
+
+      - name: Publish to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          f=$(ls target/horizon-mod/*.hmod | head -n1)
+          tag="v$(python3 -c "import tomllib;print(tomllib.load(open('horizon-mod.toml','rb'))['version'])")"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes "Rebuilt for Horizon 26.4.1 ($HORIZON_BUILD)"
+          gh release upload "$tag" "$f" --clobber
